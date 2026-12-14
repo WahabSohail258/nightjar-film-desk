@@ -1,0 +1,16 @@
+*
+!requirements.txt
+!desk
+!counter
+!clerk.py
+!nightjar/
+!nightjar/*.py
+!examples/
+!examples/*.json
+!partner/
+!partner/*.py
+!legacy/
+!legacy/*.py
+!tests/
+!tests/*.py
+**/__pycache__/
