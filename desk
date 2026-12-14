@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+import json
+import os
+import sqlite3
+import sys
+
+from nightjar.booking import execute
+from nightjar.pricing import DeskError
+
+
+def main():
+    try:
+        if len(sys.argv) != 2 or sys.argv[1] not in ("estimate", "book", "show", "advance"):
+            raise DeskError("INVALID")
+        result = execute(sys.argv[1], os.environ["DESK_STUDIO"], sys.stdin.buffer.read())
+    except DeskError as error:
+        print(json.dumps({"error": str(error)}))
+        return 2
+    except (OSError, sqlite3.Error, KeyError, ValueError, TypeError):
+        print("Check the desk configuration, rate card and storage.", file=sys.stderr)
+        print(json.dumps({"error": "UNAVAILABLE"}))
+        return 1
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
