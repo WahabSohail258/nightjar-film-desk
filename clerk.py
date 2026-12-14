@@ -64,15 +64,15 @@ def handle(choice, token):
         order["format"] = input("Film format (e.g. 35mm): ").strip()
         order["frames"] = int(input("Number of frames: "))
         order["due_days"] = int(input("Due in how many days? "))
-        order["note"] = input("Customer note (optional): ")
-        if choice == "2" and input("Book at the current rate? [y/N] ").lower() != "y":
+        order["note"] = input("Customer note (optional): ").removesuffix("\r")
+        if choice == "2" and input("Book at the current rate? [y/N] ").strip().lower() != "y":
             print("Cancelled.")
             return
     display(request(token, ACTIONS[choice], order))
 
 
 def main():
-    token = getpass.getpass("Clerk token: ")
+    token = getpass.getpass("Clerk token: ").removesuffix("\r")
     while True:
         print(MENU)
         choice = input("Choice: ").strip()

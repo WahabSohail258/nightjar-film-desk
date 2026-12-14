@@ -179,8 +179,9 @@ def identities(path, entries):
 
 
 def menu_session(token, choices):
+    session = f"{token}\n{choices}\n8\n".replace("\n", "\r\n")
     menu = subprocess.run(
-        [sys.executable, "clerk.py"], input=f"{token}\n{choices}\n8\n", text=True,
+        [sys.executable, "clerk.py"], input=session, text=True,
         capture_output=True, timeout=5, start_new_session=True,
     )
     assert menu.returncode == 0 and token not in menu.stdout + menu.stderr
