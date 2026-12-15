@@ -27,3 +27,25 @@ Codex generated the application, tests, packaging, operating guide and draft evi
 > Windows line endings caused the clerk’s “yes” to register as a cancellation.
 
 The first scripted Windows run failed. After correcting the terminal handling, the scripted menu booked through the mounted registry. The test suite covers both front doors and uses the supplied simulator. See verification.md for the observed failures and results. No independent human review or first-use evidence has been inferred from those tests.
+
+## 15 December review
+
+Candidate prompts in this conversation included the following.
+
+> tell me how can i tett
+
+> has the assesment been completed?
+
+> makse sure the  project structure is organized test everything as i haev to submit adn after everytrhing tell me how to submit.
+
+> brtuhh do not send email or make  zip yourself
+
+Relevant excerpts from Codex responses follow.
+
+> The first stage is complete. The overall assessment is still in progress.
+
+> Two new tests caught real issues. An order with two `id` fields could reserve a booking, and a lab reply with conflicting outcomes could be marked confirmed.
+
+> All 29 tests passed in both the offline container and a fresh Linux environment installed from local packages.
+
+Codex reorganized modules and tests, implemented the duplicate-field and invalid-message handling, expanded the operating guide and recorded the verification results. A proposed archive check was set aside at the candidate's request. The candidate controls packaging and submission. One proposed test expected two log entries from a dropped reply and retry. Inspection of the supplied simulator showed the dropped reply bypasses response logging. The revised test verifies the initial saved order directly and counts the single response during recovery.

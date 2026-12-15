@@ -1,8 +1,21 @@
 # Nightjar operator and clerk guide
 
+## Project map
+
+| Location | Purpose |
+| --- | --- |
+| `desk` and `counter` | Executables for the import job and the loopback HTTP service |
+| `clerk.py` and `configure.py` | Terminal menu and operator registry setup |
+| `nightjar/` | Shared input validation, pricing, booking storage, lab client and API |
+| `examples/`, `legacy/`, `partner/` | Supplied examples, archived estimator and lab simulator |
+| `tests/` | Pricing investigations, CLI and counter tests, plus shared fixtures |
+| `evidence/` | Working record, AI use, verification, investigations, first use, sources and release note |
+
+The assessment brief is in README.md. For a repeatable check, run the two Docker commands below from the project root. The tests create disposable credentials, rate cards and bookings. The interactive setup is only needed for a clerk session.
+
 ## Start on Windows with Docker Desktop
 
-Use Linux containers. Open PowerShell in the extracted project folder containing the Dockerfile. The image build needs access to the Python image and pinned packages or their local mirrors. The installed system runs entirely on loopback.
+Use Linux containers. Open PowerShell in the project folder containing the Dockerfile. The build needs the Python image and pinned packages available in Docker's cache or through a package registry. The installed system runs entirely on loopback. The same two commands work in a Linux shell.
 
 ```powershell
 docker build -t nightjar-desk:local .
@@ -74,6 +87,21 @@ python -m pytest -q -p no:cacheprovider
 
 For offline pip installation, mirror the wheels for Linux and Python 3.14 in advance with `python -m pip download -r requirements.txt -d /path/to/wheels` and add `--no-index --find-links /path/to/wheels` to pip install. The CLI itself uses only the standard library. Operational failures return UNAVAILABLE with exit 1 or HTTP 503. The clerk list uses authenticated `GET /desk/bookings` and returns a bookings array for that studio.
 
+For a native Linux demonstration, activate the environment above and run these commands as an ordinary user in a fresh shell. Keep this shell open. The last command launches the counter in the foreground.
+
+```sh
+export DESK_STATE="$(mktemp -d)"
+export DESK_IDENTITIES="$DESK_STATE/identities.json"
+export DESK_CATALOG="$PWD/examples/card.json"
+export DESK_PARTNER=http://127.0.0.1:8765 DESK_HTTP_PORT=8766
+python configure.py "$DESK_STATE"
+python partner/lab.py --db "$DESK_STATE/lab.sqlite" --port 8765 &
+lab_pid=$!
+./counter
+```
+
+From another terminal in the project root run `python3 clerk.py` and follow **Clerk shift**. Press Ctrl+C in the first terminal to stop the counter and run `kill "$lab_pid"` to stop the simulator. To resume that demonstration, reuse the same directory and environment. For persistent installations, use dedicated storage for each database as shown in the container setup.
+
 ## Revisions
 
-The snapshot ZIP includes `history.bundle`. Run `git clone history.bundle nightjar-history` outside the installed directory to review the original package and subsequent commits. The archive name contains the short revision. Verify the separate checksum with `Get-FileHash -Algorithm SHA256` or `sha256sum`.
+Verify the separate archive checksum with `Get-FileHash -Algorithm SHA256` or `sha256sum`. From the extracted folder run `git clone history.bundle ../nightjar-history` to review the original package and subsequent commits. Compare `git -C ../nightjar-history rev-parse --short HEAD` with the supplied revision identifier.

@@ -6,3 +6,9 @@
 4. At 2b72335 added repeatable notebook cases, command and HTTP integration tests and a non-root image. Fixed a test name collision, checked offline operation and tested the installed executables. See verification.md.
 5. At e438636 added registry setup and instructions. A scripted Windows session exposed a carriage return in confirmation input. Fixed input handling and added CRLF coverage. Verified the registry mount and menu booking.
 6. This first delivery contains the original brief only. No numbered notice has arrived. Keep the original schema and support existing orders when adding later work. The language model task awaits the notice defining its job. Booking and import have no model dependency. The human first-use trial remains open.
+
+## Submission review, 15 December 2026
+
+7. Reviewed snapshot 42027f9 against the original brief. Split common input checks and the lab client into separate modules. Grouped CLI, counter and pricing tests around their public entry points with shared fixtures. Preserved the supplied package files and root launchers.
+8. At 4d1405a the new tests exposed two ambiguous inputs. A repeated order key is now an INVALID request. Duplicate lab outcome fields or a message that cannot be stored as UTF-8 leave a booking pending. These are conservative interpretations of the required field counts and lab authority. The client retries with the saved terms.
+9. Rechecked the earlier database with the updated desk, offline execution, a fresh local dependency install and a container restart. Added a project map and native Linux demonstration to OPERATIONS.md. The candidate will package and submit the revision. The independent first-use record is still pending.

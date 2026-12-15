@@ -63,3 +63,34 @@ Tests exercise the real entrypoints, restart and replay against the same simulat
 ## Open checks
 
 Independent first use, restoration from physical storage failure, prolonged load, the operator's external TLS proxy, later snapshot migrations and future model evaluation remain unverified. The lab simulator and a single local Linux installation are the tested environment.
+
+## 15 December review of 4d1405a
+
+The following are excerpts from the additional local checks. Paths to temporary environments and generated tokens are omitted.
+
+- `sha256sum -c SHA256SUMS.txt` printed OK for all nine original files. `git ls-files -s desk counter` showed mode 100755 for both. `git diff --cached --check` produced no errors.
+- Docker Desktop initially stopped responding on the Linux engine pipe. `docker desktop start --detach` returned “Starting Docker Desktop” and the server reported linux.
+- `python -m pytest -q -p no:cacheprovider --tb=short -k 'duplicate_fields or unreliable_lab or counter_limits'` initially printed “2 failed, 1 passed, 25 deselected”. A repeated ID started a pending order and the ambiguous reply produced confirmed. After implementing the shared decoder, the full suite printed “28 passed in 7.00s”.
+- `docker build --network=none --quiet -t nightjar-desk:review .` failed with exit 1 at pip install. A build needs its dependencies available. `docker build --quiet -t nightjar-desk:review .` succeeded with normal build networking. The tests run with networking disabled.
+- Added concurrent CLI and HTTP advances. Both suites printed “1 failed, 28 passed”. The test expected two HTTP access logs and found one. In partner/lab.py lines 54–58 a dropped reply closes the connection before response logging. The corrected test checks the original database row and one logged successful retry. The focused rerun printed “1 passed, 28 deselected”.
+
+Final Linux runs used a fresh Python 3.14 virtual environment. WSL supplied pip through a separate wheel on PYTHONPATH. The download ran before the offline install. Docker pip check also warned its cache directory was unwritable, then reported no broken requirements.
+
+```text
+python -m pip download -q -r requirements.txt -d "$wheels"
+python -m pip install --no-index --find-links "$wheels" -r requirements.txt -q
+python -m pip check
+No broken requirements found.
+python -m pytest -q -p no:cacheprovider --tb=short
+29 passed in 7.73s
+docker run --rm --network none --read-only --tmpfs /tmp nightjar-desk:review python -m pytest -q -p no:cacheprovider
+29 passed in 16.16s
+```
+
+Additional Python stdin checks ran against temporary directories, with synthetic values only.
+
+1. A clean checkout of 42027f9 created one order in each simulator mode. Stopped the simulator, replaced the card with an empty one, copied the two closed databases to a fresh directory and called the updated desk's show for every original ID. Restarted the copied lab in full mode and advanced the dropped order. Output was “Restored 3 bookings from 42027f9, resolved pending and verified 3 lab records.” All three retained LUNE at 420 cents. This exercised a controlled restore.
+2. Ran configure.main with mocked getpass input. Checked both exact digests and attempted replacement with empty, duplicate and space-containing tokens. Output was “Registry hashes verified. 3 invalid replacements preserved both original entries.”
+3. Ran `docker build --quiet -t nightjar-desk:local .` and the procedure in OPERATIONS.md with disposable volumes and a temporary registry. Booked roll-7 for north, checked isolation for south, ran `docker restart`, read roll-7 while the lab was down and booked roll-8. Started the lab and used menu option 7 for roll-8. Output was “UID 10001, two studios, restart, offline lookup, pending and recovery passed.”
+
+These checks cover the working source and container. Packaging and sending the reviewed revision are left to the candidate. The independent first use and other open checks above remain outstanding.
