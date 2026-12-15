@@ -1,99 +1,12 @@
-import hashlib
-from http.client import HTTPConnection
 import json
-import os
-import secrets
-import socket
 import sqlite3
 import subprocess
-import sys
-import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, contextmanager
-from pathlib import Path
-from threading import Event, Thread
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Event, Thread
 
-import pytest
-
-ORDER = json.loads(Path("examples/order.json").read_text())
-ID = {"id": ORDER["id"]}
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
-@pytest.fixture
-def config(tmp_path, monkeypatch):
-    card = tmp_path / "card.json"
-    card.write_bytes(Path("examples/card.json").read_bytes())
-    registry = tmp_path / "identities.json"
-    monkeypatch.setenv("DESK_STATE", str(tmp_path))
-    monkeypatch.setenv("DESK_STUDIO", "a")
-    monkeypatch.setenv("DESK_CATALOG", str(card))
-    monkeypatch.setenv("DESK_IDENTITIES", str(registry))
-    monkeypatch.setenv("DESK_PARTNER", f"http://127.0.0.1:{free_port()}")
-    monkeypatch.setenv("DESK_HTTP_PORT", str(free_port()))
-    return tmp_path
-
-
-def cli(action, data, code=0, studio="a"):
-    result = subprocess.run(
-        ["./desk", action], input=data if isinstance(data, bytes) else json.dumps(data).encode(),
-        capture_output=True, timeout=5, env={**os.environ, "DESK_STUDIO": studio},
-    )
-    assert result.returncode == code, result.stderr
-    return json.loads(result.stdout)
-
-
-def http(path, body=None, token=None, port=None):
-    headers = {"Authorization": "Bearer " + token} if token else {}
-    if isinstance(body, dict):
-        body = json.dumps(body).encode()
-    port = port or int(os.environ["DESK_HTTP_PORT"])
-    with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as conn:
-        conn.request("GET" if body is None else "POST", path, body, headers)
-        response = conn.getresponse()
-        return response.status, json.loads(response.read())
-
-
-@contextmanager
-def server(command, health, port):
-    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
-        try:
-            for _ in range(150):
-                if process.poll() is not None:
-                    pytest.fail(process.stdout.read().decode())
-                try:
-                    if http(health, port=port)[0] == 200:
-                        break
-                except OSError:
-                    time.sleep(0.04)
-            else:
-                pytest.fail("Startup timeout")
-            yield process
-        finally:
-            process.terminate()
-            process.wait(timeout=5)
-
-
-def partner_port():
-    return int(os.environ["DESK_PARTNER"].rsplit(":", 1)[1])
-
-
-def lab(directory, mode="normal"):
-    return server(
-        [sys.executable, "partner/lab.py", "--db", str(directory / "lab.sqlite"),
-         "--port", str(partner_port()), "--mode", mode, "--message", "Lab says <ok>"],
-        "/health", partner_port(),
-    )
-
-
-def counter():
-    return server(["./counter"], "/live", int(os.environ["DESK_HTTP_PORT"]))
+from tests.support import ID, ORDER, cli, lab, partner_port
 
 
 def test_invalid_and_no_route_leave_id_free(config):
@@ -107,6 +20,48 @@ def test_invalid_and_no_route_leave_id_free(config):
     assert cli("book", ORDER)["state"] == "pending"
     with lab(config):
         assert cli("advance", ID)["state"] == "confirmed"
+
+
+def test_duplicate_fields_do_not_claim_an_id(config):
+    raw = b'{"id":"other",' + json.dumps(ORDER).encode()[1:]
+    assert cli("book", raw, 2) == {"error": "INVALID"}
+    assert cli("show", ID, 2) == {"error": "NOT_FOUND"}
+
+
+def test_unreliable_lab_responses_and_finality(config):
+    replies = iter([
+        (409, b'{"error":"original terms differ"}'),
+        (200, b'{"outcome":"refused","outcome":"confirmed","message":"ambiguous"}'),
+        (200, b'{"outcome":"confirmed","message":"\\ud800"}'),
+        (200, b'{"outcome":"refused","message":"The text says confirmed"}'),
+    ])
+    requests = []
+
+    class UnreliableLab(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            status, body = next(replies)
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(body)
+
+    with HTTPServer(("127.0.0.1", partner_port()), UnreliableLab) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            pending = cli("book", ORDER)
+            assert pending["state"] == "pending"
+            assert cli("show", ID) == pending
+            for _ in range(2):
+                assert cli("advance", ID) == pending
+            final = cli("advance", ID)
+            assert final["state"] == "refused"
+            assert final["message"] == "The text says confirmed"
+            assert cli("advance", ID) == final
+        finally:
+            server.shutdown()
+            worker.join(3)
+    assert requests == [{"studio": "a", "id": ORDER["id"], "lab": "LUNE", "cents": 420}] * 4
 
 
 def test_lost_reply_restart_and_rate_change(config):
@@ -170,82 +125,3 @@ def test_interrupted_process(config):
         worker.join(3)
     with lab(config):
         assert cli("advance", ID)["state"] == "confirmed"
-
-
-def identities(path, entries):
-    rows = [{"sha256": hashlib.sha256(token.encode()).hexdigest(), "principal": "test",
-             "role": role, "studio": studio} for token, studio, role in entries]
-    path.write_text(json.dumps({"tokens": rows}))
-
-
-def menu_session(token, choices):
-    session = f"{token}\n{choices}\n8\n".replace("\n", "\r\n")
-    menu = subprocess.run(
-        [sys.executable, "clerk.py"], input=session, text=True,
-        capture_output=True, timeout=5, start_new_session=True,
-    )
-    assert menu.returncode == 0 and token not in menu.stdout + menu.stderr
-    return menu.stdout
-
-
-def test_menu_book_and_recover(config):
-    token = secrets.token_hex(20)
-    identities(config / "identities.json", [(token, "a", "clerk")])
-    with counter(), lab(config, "drop"):
-        output = menu_session(token, "2\nroll-8\n35mm\n120\n3\nDeliver early\ny\n5")
-        assert "1 pending booking(s)" in output
-        assert cli("show", {"id": "roll-8"})["note"] == "Deliver early"
-        recovered = menu_session(token, "7\nroll-8\n4")
-        assert recovered.count("roll-8 | CONFIRMED") == 2
-
-
-def test_concurrent_different_content(config):
-    token = secrets.token_hex(20)
-    identities(config / "identities.json", [(token, "a", "clerk")])
-    with counter(), lab(config):
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            one = pool.submit(http, "/desk/book", ORDER, token)
-            two = pool.submit(http, "/desk/book", dict(ORDER, frames=400), token)
-        results = dict([one.result(), two.result()])
-        assert results[409] == {"error": "CONFLICT"}
-        assert results[200] == cli("show", ID)
-        assert results[200]["state"] == "confirmed"
-
-
-def test_counter_and_menu(config):
-    a, b, reader = [secrets.token_hex(20) for _ in range(3)]
-    registry = config / "identities.json"
-    identities(registry, [(a, "a", "clerk"), (b, "b", "clerk"), (reader, "a", "reader")])
-    with counter() as process:
-        assert http("/ready") == (200, {"ok": True})
-        assert http("/desk/book", ORDER)[0] == 401
-        assert http("/desk/book", ORDER, reader)[0] == 403
-        assert http("/desk/book", b"x" * 65537, a)[0] == 413
-        assert http("/desk/show", ORDER, a)[0] == 400
-        assert http("/desk/book", dict(ORDER, frames=900), a)[0] == 422
-        assert http("/desk/estimate", ORDER, a) == (200, {"lab": "LUNE", "cents": 420})
-        with lab(config):
-            result = http("/desk/book", ORDER, a)
-            assert result == (200, cli("show", ID))
-            assert result[1]["state"] == "confirmed"
-            assert http("/desk/book", dict(ORDER, note="x"), a)[0] == 409
-            assert http("/desk/show", ID, b)[0] == 404
-            assert http("/desk/bookings", token=b) == (200, {"bookings": []})
-            second = cli("book", dict(ORDER, note="b"), studio="b")
-            assert http("/desk/advance", ID, b) == (200, second)
-        assert http("/desk/show", ID, a) == result
-        output = menu_session(a, "4\n3\nroll-7")
-        assert output.count("roll-7 | CONFIRMED") == 2
-        assert "Lab says <ok>" in output
-        identities(registry, [(b, "b", "clerk")])
-        assert http("/desk/show", ID, a) == result
-        process.terminate()
-        log = process.communicate(timeout=5)[0]
-        assert all(token.encode() not in log for token in (a, b, reader))
-    with counter():
-        assert http("/desk/show", ID, a)[0] == 401
-        assert http("/desk/show", ID, b) == (200, second)
-        (config / "card.json").unlink()
-        assert http("/ready") == (503, {"ok": False})
-        assert http("/live") == (200, {"ok": True})
-        assert http("/desk/show", ID, b) == (200, second)

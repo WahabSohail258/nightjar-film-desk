@@ -5,3 +5,4 @@ __pycache__/
 *.lock
 .env
 identities.json
+history.bundle

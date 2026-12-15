@@ -5,7 +5,7 @@ import sqlite3
 import sys
 
 from nightjar.booking import execute
-from nightjar.pricing import DeskError
+from nightjar.validation import DeskError
 
 
 def main():

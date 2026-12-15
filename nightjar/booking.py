@@ -1,14 +1,13 @@
 import hashlib
-import http.client
 import json
 import os
 import sqlite3
-import sys
 from contextlib import closing
 from pathlib import Path
-from urllib.parse import urlsplit
 
-from .pricing import DeskError, estimate, parse, read_card
+from .lab_client import place
+from .pricing import estimate, read_card
+from .validation import DeskError, parse
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS bookings (
@@ -73,28 +72,6 @@ def reserve(db, key, order):
             (*key, json.dumps(order), offer["lab"], offer["cents"]),
         )
     return True
-
-
-def place(row):
-    origin = urlsplit(os.environ["DESK_PARTNER"])
-    payload = {field: row[field] for field in ("studio", "id", "lab", "cents")}
-    conn = http.client.HTTPConnection(origin.hostname, origin.port, timeout=1.5)
-    try:
-        conn.request("POST", "/v1/orders", json.dumps(payload), {"Content-Type": "application/json"})
-        response = conn.getresponse()
-        if response.status != 200:
-            print(f"Lab HTTP {response.status}, booking pending", file=sys.stderr)
-            return None
-        reply = json.loads(response.read())
-        if isinstance(reply, dict) and reply.get("outcome") in ("confirmed", "refused"):
-            if isinstance(reply.get("message"), str):
-                return reply["outcome"], reply["message"]
-    except (OSError, http.client.HTTPException, ValueError, RecursionError):
-        pass
-    finally:
-        conn.close()
-    print("No valid lab reply, booking pending", file=sys.stderr)
-    return None
 
 
 def try_lock(file):

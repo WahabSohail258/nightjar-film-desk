@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 
 from legacy.estimate import estimate as original
-from nightjar.pricing import DeskError, estimate, parse, read_card
+from nightjar.pricing import estimate, read_card
+from nightjar.validation import DeskError, parse
 
 ORDER = json.loads(Path("examples/order.json").read_text())
 MICA, LUNE, RILL = read_card("examples/card.json")

@@ -1,5 +1,4 @@
 import hashlib
-import json
 import os
 import re
 import sqlite3
@@ -12,14 +11,15 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .booking import connect, execute, list_bookings
-from .pricing import DeskError, read_card
+from .pricing import read_card
+from .validation import DeskError, decode_json
 
 STATUS = {"INVALID": 400, "NOT_FOUND": 404, "CONFLICT": 409, "NO_ROUTE": 422}
 UNAVAILABLE = (OSError, ValueError, TypeError, KeyError, sqlite3.Error)
 
 
 def registry():
-    tokens = json.loads(Path(os.environ["DESK_IDENTITIES"]).read_text(encoding="utf-8"))["tokens"]
+    tokens = decode_json(Path(os.environ["DESK_IDENTITIES"]).read_bytes())["tokens"]
     if not isinstance(tokens, list):
         raise ValueError
     identities = {}

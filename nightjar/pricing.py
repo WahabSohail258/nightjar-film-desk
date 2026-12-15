@@ -1,43 +1,10 @@
-import json
-import re
 from pathlib import Path
 
-
-class DeskError(Exception):
-    """A request rejected by the desk."""
-
-
-def parse(action, raw):
-    try:
-        order = json.loads(raw.decode("utf-8"))
-        if not isinstance(order, dict):
-            raise ValueError
-        for value in order.values():
-            if isinstance(value, str):
-                value.encode("utf-8")
-        order_id = order.get("id")
-        if not isinstance(order_id, str) or not re.fullmatch("[a-z0-9-]{1,40}", order_id):
-            raise ValueError
-        if action in ("show", "advance"):
-            if set(order) != {"id"}:
-                raise ValueError
-            return order
-        if set(order) != {"id", "format", "frames", "due_days", "note"}:
-            raise ValueError
-        if not isinstance(order["format"], str) or not order["format"]:
-            raise ValueError
-        for field in ("frames", "due_days"):
-            if type(order[field]) is not int or not 1 <= order[field] <= 1_000_000:
-                raise ValueError
-        if not isinstance(order["note"], str) or len(order["note"]) > 2000:
-            raise ValueError
-        return order
-    except (ValueError, RecursionError) as exc:
-        raise DeskError("INVALID") from exc
+from .validation import DeskError, decode_json
 
 
 def read_card(path):
-    offers = json.loads(Path(path).read_text(encoding="utf-8"))["labs"]
+    offers = decode_json(Path(path).read_bytes())["labs"]
     if not isinstance(offers, list):
         raise ValueError("Invalid catalog")
     for row in offers:
