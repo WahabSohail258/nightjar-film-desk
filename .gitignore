@@ -6,3 +6,6 @@ __pycache__/
 .env
 identities.json
 history.bundle
+*.gguf
+*.token
+*.jsonl

@@ -10,12 +10,13 @@ Nightjar Film Desk
   1  Estimate a job       4  Confirmed bookings
   2  Book a job           5  Pending bookings
   3  Find a booking       6  Refused bookings
-  7  Refresh pending      8  Exit"""
+  7  Refresh pending      8  Exit
+  9  Estimate sealed     10  Book sealed"""
 FILTERS = {"4": "confirmed", "5": "pending", "6": "refused"}
-ACTIONS = {"1": "estimate", "2": "book", "3": "show", "7": "advance"}
+ACTIONS = {"1": "estimate", "2": "book", "3": "show", "7": "advance", "9": "estimate", "10": "book"}
 ERRORS = {
     "INVALID": "Check the fields and try again.",
-    "NO_ROUTE": "No lab meets the format, size and deadline.",
+    "NO_ROUTE": "No lab meets the handling, format, size and deadline.",
     "NOT_FOUND": "No booking found for this ID in your studio.",
     "CONFLICT": "This ID already has different details. Use Find to check it.",
     "UNAUTHORIZED": "Token rejected. Restart with a valid clerk token.",
@@ -41,6 +42,7 @@ def display(record):
     print(f"Lab {record['lab']} | Price {price // 100}.{price % 100:02d} ({price} cents)")
     if "state" in record:
         print(f"Order {record['id']} | {record['state'].upper()}")
+        print("Handling:", record.get("handling", "ordinary"))
         print("Note:", json.dumps(record["note"]))
         if record["message"] is not None:
             print("Lab message:", json.dumps(record["message"]))
@@ -57,15 +59,17 @@ def handle(choice, token):
             display(row)
         return
     if choice not in ACTIONS:
-        print("Choose 1 through 8.")
+        print("Choose 1 through 10.")
         return
     order = {"id": input("Order ID (lowercase, digits, hyphens): ").strip()}
-    if choice in ("1", "2"):
+    if choice in ("9", "10"):
+        order["handling"] = "sealed"
+    if ACTIONS[choice] in ("estimate", "book"):
         order["format"] = input("Film format (e.g. 35mm): ").strip()
         order["frames"] = int(input("Number of frames: "))
         order["due_days"] = int(input("Due in how many days? "))
         order["note"] = input("Customer note (optional): ").removesuffix("\r")
-        if choice == "2" and input("Book at the current rate? [y/N] ").strip().lower() != "y":
+        if ACTIONS[choice] == "book" and input("Book at the current rate? [y/N] ").strip().lower() != "y":
             print("Cancelled.")
             return
     display(request(token, ACTIONS[choice], order))

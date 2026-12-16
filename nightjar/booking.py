@@ -5,11 +5,11 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from .lab_client import place
+from .lab_client import request_outcome
 from .pricing import estimate, read_card
 from .validation import DeskError, parse
 
-SCHEMA = """
+BOOKINGS = """
 CREATE TABLE IF NOT EXISTS bookings (
     studio TEXT NOT NULL,
     id TEXT NOT NULL,
@@ -23,11 +23,42 @@ CREATE TABLE IF NOT EXISTS bookings (
 """
 
 
+HANDOFFS = """
+CREATE TABLE IF NOT EXISTS handoffs (
+    studio TEXT NOT NULL,
+    message TEXT NOT NULL,
+    id TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open','accepted','returned')),
+    comment TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (studio, message),
+    FOREIGN KEY (studio, id) REFERENCES bookings(studio, id)
+)
+"""
+
+
+def migrate(db):
+    if db.execute("PRAGMA user_version").fetchone()[0] >= 1:
+        return
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        # Another command may have upgraded the same database while we waited.
+        if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+            db.execute(BOOKINGS)
+            db.execute("ALTER TABLE bookings ADD COLUMN edition INTEGER NOT NULL DEFAULT 1")
+            db.execute("ALTER TABLE bookings ADD COLUMN ticket TEXT")
+            db.execute(HANDOFFS)
+            db.execute("PRAGMA user_version = 1")
+
+
 def connect():
     db = sqlite3.connect(Path(os.environ["DESK_STATE"]) / "desk.sqlite", timeout=1)
     db.row_factory = sqlite3.Row
     try:
-        db.execute(SCHEMA)
+        db.execute("PRAGMA foreign_keys = ON")
+        migrate(db)
     except sqlite3.Error:
         db.close()
         raise
@@ -67,9 +98,12 @@ def reserve(db, key, order):
                 raise DeskError("CONFLICT")
             return False
         offer = estimate(order, read_card(os.environ["DESK_CATALOG"]))
+        edition = os.environ.get("DESK_EDITION", "1")
+        if edition not in ("1", "2"):
+            raise ValueError("Invalid edition")
         db.execute(
-            "INSERT INTO bookings(studio,id,order_json,lab,cents) VALUES (?,?,?,?,?)",
-            (*key, json.dumps(order), offer["lab"], offer["cents"]),
+            "INSERT INTO bookings(studio,id,order_json,lab,cents,edition) VALUES (?,?,?,?,?,?)",
+            (*key, json.dumps(order), offer["lab"], offer["cents"], int(edition)),
         )
     return True
 
@@ -91,7 +125,7 @@ def try_lock(file):
     return True
 
 
-def advance(db, key):
+def advance(db, key, *, initial=False):
     row = lookup(db, key)
     if row["state"] != "pending":
         return public(row)
@@ -101,12 +135,12 @@ def advance(db, key):
         if not try_lock(handle):
             return public(lookup(db, key))
         row = lookup(db, key)
-        if row["state"] == "pending":
-            result = place(row)
+        if row["state"] == "pending" and not (initial and row["ticket"]):
+            result = request_outcome(row)
             if result:
                 with db:
                     db.execute(
-                        "UPDATE bookings SET state=?,message=? WHERE studio=? AND id=? AND state='pending'",
+                        "UPDATE bookings SET state=?,message=?,ticket=? WHERE studio=? AND id=? AND state='pending'",
                         (*result, *key),
                     )
         return public(lookup(db, key))
@@ -122,4 +156,4 @@ def execute(action, studio, raw):
             return public(lookup(db, key))
         if action == "book" and not reserve(db, key, order):
             return public(lookup(db, key))
-        return advance(db, key)
+        return advance(db, key, initial=action == "book")

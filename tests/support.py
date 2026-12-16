@@ -64,9 +64,9 @@ def partner_port():
     return int(os.environ["DESK_PARTNER"].rsplit(":", 1)[1])
 
 
-def lab(directory, mode="normal"):
+def lab(directory, mode="normal", *, program="lab_next.py"):
     return server(
-        [sys.executable, "partner/lab.py", "--db", str(directory / "lab.sqlite"),
+        [sys.executable, "partner/" + program, "--db", str(directory / "lab.sqlite"),
          "--port", str(partner_port()), "--mode", mode, "--message", "Lab says <ok>"],
         "/health", partner_port(),
     )

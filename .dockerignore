@@ -3,6 +3,9 @@
 !desk
 !counter
 !clerk.py
+!correspondent
+!examiner
+!model_tool.py
 !nightjar/
 !nightjar/*.py
 !examples/

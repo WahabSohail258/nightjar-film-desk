@@ -7,6 +7,7 @@ from tests.support import free_port
 
 @pytest.fixture
 def config(tmp_path, monkeypatch):
+    monkeypatch.delenv("DESK_EDITION", raising=False)
     card = tmp_path / "card.json"
     card.write_bytes(Path("examples/card.json").read_bytes())
     registry = tmp_path / "identities.json"

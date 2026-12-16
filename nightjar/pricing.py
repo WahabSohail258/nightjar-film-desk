@@ -20,6 +20,8 @@ def read_card(path):
 def estimate(order, offers):
     candidates = []
     for row in offers:
+        if order.get("handling") == "sealed" and row.get("sealed") is not True:
+            continue
         if row["format"] != order["format"] or row["max_frames"] < order["frames"]:
             continue
         if row["days"] <= order["due_days"]:
