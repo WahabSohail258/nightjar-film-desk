@@ -10,3 +10,9 @@ The supplied documents and code are versioned by baseline commit c430c17. SHA256
 - ASSISTANT.md, “Where it runs” and “What the operator needs” define future local model operation. Model work awaits the next notice.
 
 Design choices about locking and recovery were checked experimentally with SQLite 3.46.1 and Python 3.14.4 on Linux. See verification.md for limits.
+
+## Notice 1
+
+- NOTICE-1.md, “From the owner”, “From the lab”, “Roles”, “Messages” and “The two agents” set the new contracts. Verified file SHA-256 `fb25a0c2bec330f6e53160032cd01451cc3ede05647cbee372ed22282eff9e26`.
+- partner/lab_next.py, TicketLab.do_POST and do_GET, defines the ticket URL and first pending poll. Verified file SHA-256 `4fc35f742642faee23d976dc6b4435489bf4fd3cc6aa8d423c9141c91404782b`. Exercised both intakes against the same simulator database.
+- ASSISTANT.md, “What we need to run the same model” and “What the operator needs”, guides the reproducibility record. See [model.md](model.md) for pinned upstream sources, license, hashes and the local evaluation.
